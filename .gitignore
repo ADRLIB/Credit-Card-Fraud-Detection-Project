@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Data (the Kaggle CSV is ~150 MB, too large for GitHub; download it locally)
+data/
+
+# Generated outputs
+models/
+reports/
+
+# OS / editor
+.DS_Store
+.vscode/
