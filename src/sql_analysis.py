@@ -51,7 +51,10 @@ def run_query(conn: sqlite3.Connection, name: str) -> pd.DataFrame:
 
 
 def fraud_rates(conn: sqlite3.Connection) -> pd.DataFrame:
-    rates = pd.concat([run_query(conn, q) for q in RATE_QUERIES], ignore_index=True)
+    # Drop empty results (e.g. merchant query on data without merchants): concatenating an
+    # empty frame turns the numeric columns into object dtype, which breaks the chi-square test.
+    results = [r for r in (run_query(conn, q) for q in RATE_QUERIES) if not r.empty]
+    rates = pd.concat(results, ignore_index=True)
     rates["low_sample"] = (rates["frauds"] < MIN_FRAUDS).astype(int)
     return rates
 
