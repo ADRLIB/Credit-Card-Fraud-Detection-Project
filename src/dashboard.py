@@ -11,6 +11,7 @@ Reads what the other steps write:
 
 import argparse
 import json
+import math
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -63,6 +64,21 @@ def load_results(reports_dir: Path, tableau_dir: Path):
 
 # ---------- charts (inline SVG) ----------
 
+def nice_ticks(max_value: float, n: int = 4) -> list[float]:
+    """Round axis steps (0, 0.5%, 1%, ...) that cover max_value in about n steps."""
+    raw = max_value / n
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    return [i * step for i in range(math.ceil(max_value / step - 1e-9) + 1)]
+
+
+# Buckets with too few frauds get a striped fill. The pattern is defined once per page.
+HATCH_DEFS = ('<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'
+              '<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+              '<rect class="hatch-bg" width="6" height="6"/><rect class="hatch-line" width="2.5" height="6"/>'
+              '</pattern></defs></svg>')
+
+
 def svg_open(height: int, label: str) -> str:
     return (f'<svg viewBox="0 0 {CHART_W} {height}" role="img" aria-label="{escape(label)}" '
             f'preserveAspectRatio="xMinYMin meet">')
@@ -95,20 +111,21 @@ def chart_columns(rows: pd.DataFrame, avg: float, label: str) -> str:
     """Vertical columns (for many buckets, e.g. 24 hours) with a dashed average line."""
     h, m_l, m_b, m_t = 280, 48, 28, 12
     plot_h = h - m_b - m_t
-    top = max(rows["fraud_rate"].max(), avg) * 1.1 or 0.01
+    ticks = nice_ticks(max(rows["fraud_rate"].max(), avg) or 0.01)
+    top = ticks[-1]
     y = lambda v: m_t + plot_h * (1 - v / top)  # noqa: E731
     step = (CHART_W - m_l) / len(rows)
     bar_w = step * 0.8
 
     parts = [svg_open(h, label)]
-    for i in range(5):  # grid lines and y-axis labels
-        v = top * i / 4
+    decimals = 0 if all(round(v * 100, 6).is_integer() for v in ticks) else 1
+    for v in ticks:  # grid lines and y-axis labels
         parts.append(f'<line class="grid" x1="{m_l}" x2="{CHART_W}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
-                     f'<text class="tick" x="{m_l - 8}" y="{y(v):.1f}" dy="0.35em" text-anchor="end">{v * 100:.1f}%</text>')
+                     f'<text class="tick" x="{m_l - 8}" y="{y(v):.1f}" dy="0.35em" text-anchor="end">{v * 100:.{decimals}f}%</text>')
     label_every = 1 if len(rows) <= 12 else 2
     for i, r in enumerate(rows.itertuples()):
         x = m_l + i * step + (step - bar_w) / 2
-        cls = "bar faint" if r.low_sample else "bar"
+        cls = "bar low" if r.low_sample else "bar"
         tip = (f"{r.bucket}: fraud rate {pct(r.fraud_rate, 2)}, {r.frauds:,} frauds in "
                f"{r.transactions:,} transactions, {r.lift:.1f}× average"
                + (" (too few frauds to trust)" if r.low_sample else ""))
@@ -133,7 +150,7 @@ def chart_bars(rows: pd.DataFrame, label: str) -> str:
     for i, r in enumerate(rows.itertuples()):
         y0 = i * bar_step
         w = max(1.0, r.fraud_rate * scale)
-        cls = "bar faint" if r.low_sample else "bar"
+        cls = "bar low" if r.low_sample else "bar"
         tip = (f"{r.bucket}: fraud rate {pct(r.fraud_rate, 2)}, {r.frauds:,} frauds in {r.transactions:,} "
                f"transactions, {pct(r.share_of_all_fraud)} of all fraud, {r.lift:.1f}× average"
                + (" (too few frauds to trust)" if r.low_sample else ""))
@@ -197,8 +214,13 @@ def section_dimension(dim: str, rows: pd.DataFrame, test: pd.Series | None, avg:
         verdict = ("A chi-square test says this pattern is very unlikely to be chance."
                    if test["pattern_is_real"] else
                    "A chi-square test says this pattern could be chance, so don't act on it.")
+        caution = ""
+        riskiest = rows[rows["bucket"].astype(str) == str(test["riskiest_bucket"])]
+        if not riskiest.empty and riskiest["low_sample"].iloc[0]:
+            caution = (f' That bucket has only {int(riskiest["frauds"].iloc[0])} frauds, '
+                       'so its exact rate is uncertain.')
         sentence = (f'<p>The riskiest bucket is <b>{escape(str(test["riskiest_bucket"]))}</b>, at '
-                    f'<b>{test["max_lift"]:.1f}×</b> the average fraud rate. {verdict}</p>')
+                    f'<b>{test["max_lift"]:.1f}×</b> the average fraud rate.{caution} {verdict}</p>')
     if len(rows) > MAX_HORIZONTAL_BUCKETS:
         chart = chart_columns(rows, avg, title)
         ref = f'<span><i class="sw ref"></i>Average, {pct(avg, 2)}</span>'
@@ -207,7 +229,7 @@ def section_dimension(dim: str, rows: pd.DataFrame, test: pd.Series | None, avg:
         ref = ""
     return (f'<section><h2>{escape(title)}</h2>{sentence}'
             f'<div class="legend"><span><i class="sw"></i>Fraud rate</span>'
-            f'<span><i class="sw faint"></i>Too few frauds to trust</span>{ref}</div>'
+            f'<span><i class="sw low"></i>Too few frauds to trust</span>{ref}</div>'
             f'<div class="chart">{chart}</div></section>')
 
 
@@ -238,7 +260,7 @@ validation set. A cutoff that shows as 1.000 is a value just below 1 that rounds
 <li><b>Lift</b> is a bucket's fraud rate divided by the average rate. A lift of 2 means twice as likely to be fraud.</li>
 <li><b>Hour of day</b> comes from the Time column, which counts seconds since the first transaction.
 The hours assume the data starts at midnight.</li>
-<li>Lighter bars are buckets with too few frauds for their rate to be reliable.</li>
+<li>Striped bars are buckets with fewer than 30 frauds, too few for their rate to be reliable.</li>
 <li>Hover over a bar to see its exact numbers.</li>
 </ul></details>
 """
@@ -267,11 +289,13 @@ header, section { display:flex; flex-direction:column; gap:12px; min-width:0; }
 .legend { display:flex; flex-wrap:wrap; gap:16px; color:var(--muted); font-size:13px; }
 .legend span { display:inline-flex; align-items:center; gap:6px; }
 .sw { width:10px; height:10px; border-radius:2px; background:var(--bar); display:inline-block; }
-.sw.bad { background:var(--bad); } .sw.faint { opacity:.4; }
+.sw.bad { background:var(--bad); }
+.sw.low { background:repeating-linear-gradient(135deg, var(--bar) 0 2px, transparent 2px 4px); outline:1px solid var(--bar); outline-offset:-1px; }
 .sw.ref { width:14px; height:0; border-top:2px dashed var(--ref); background:none; border-radius:0; }
 svg text { font-family:inherit; font-size:13px; }
 .label { fill:var(--fg); } .value, .tick { fill:var(--muted); font-variant-numeric:tabular-nums; }
-.bar { fill:var(--bar); } .bar.faint { opacity:.4; } .bad { fill:var(--bad); }
+.bar { fill:var(--bar); } .bar.low { fill:url(#hatch); stroke:var(--bar); stroke-width:1; } .bad { fill:var(--bad); }
+.hatch-bg { fill:var(--bar); opacity:.25; } .hatch-line { fill:var(--bar); }
 .grid { stroke:var(--line); } .ref { stroke:var(--ref); stroke-dasharray:4 3; stroke-width:1.5; }
 .hit { fill:transparent; } g:hover .bar { filter:brightness(1.15); }
 .table-wrap { overflow-x:auto; }
@@ -300,7 +324,7 @@ def build_page(metrics: dict, rates: pd.DataFrame | None, tests: pd.DataFrame | 
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f'<title>Fraud Detection Results</title><style>{CSS}</style></head><body><main>'
+            f'<title>Fraud Detection Results</title><style>{CSS}</style></head><body>{HATCH_DEFS}<main>'
             f'<header><h1>Fraud Detection Results</h1>{section_summary(metrics)}</header>'
             f'{"".join(sections)}{NOTES}'
             f'<p class="stamp">Generated {stamp} by src/dashboard.py.</p>'
