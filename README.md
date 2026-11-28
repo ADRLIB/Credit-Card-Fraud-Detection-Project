@@ -108,9 +108,9 @@ Run `python -m src.train --compare` on the real dataset and record your numbers 
 
 | Model               | PR-AUC | ROC-AUC | Precision | Recall |
 |---------------------|--------|---------|-----------|--------|
-| Logistic regression |        |         |           |        |
-| Random forest       |        |         |           |        |
-| Gradient boosting   |        |         |           |        |
+| Logistic regression |    0.718    |     9726    |     80.0%      |    81.6%    |
+| Random forest       |   0.852     |     0.962    |     89.0%      |   82.7%     |
+| Gradient boosting   |    0.740    |     0.9531    |     83.0%      |    79.6%    |
 
 ## Fraud-rate analysis in SQL and the Tableau dashboard
 
@@ -144,6 +144,7 @@ has a `merchant_category` column. The synthetic sample includes a random one for
 7. **Explain predictions** with [SHAP](https://shap.readthedocs.io).
 8. **Serve the model** with a small FastAPI or Streamlit app.
 
+
 ## Credits
 
 **Dataset:** by the Machine Learning Group, Université Libre de Bruxelles (ULB), via Kaggle.
@@ -163,3 +164,4 @@ It is not included in this repository; download it yourself (link at the top).
 - The one-command pipeline script: `run.sh`.
 - Optimizations and fixes across the pipeline, such as the SQL analysis fix for data
   without a merchant column.
+- Expanding on future work ideas. 
