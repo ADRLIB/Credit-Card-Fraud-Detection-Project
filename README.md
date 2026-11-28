@@ -161,3 +161,5 @@ It is not included in this repository; download it yourself (link at the top).
 - The results dashboard: `src/dashboard.py`, which generates `reports/dashboard.html`.
 - The synthetic sample data generator: `src/make_sample_data.py`.
 - The one-command pipeline script: `run.sh`.
+- Optimizations and fixes across the pipeline, such as the SQL analysis fix for data
+  without a merchant column.
