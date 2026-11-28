@@ -127,7 +127,14 @@ has a `merchant_category` column. The synthetic sample includes a random one for
 7. **Explain predictions** with [SHAP](https://shap.readthedocs.io).
 8. **Serve the model** with a small FastAPI or Streamlit app.
 
-## Dataset credit
+## Credits
 
-Dataset by the Machine Learning Group, Université Libre de Bruxelles (ULB), via Kaggle.
+**Dataset:** by the Machine Learning Group, Université Libre de Bruxelles (ULB), via Kaggle.
 It is not included in this repository; download it yourself (link at the top).
+
+**Learning resources** that helped shape this project:
+
+- [Credit Card Fraud Detection using ML (Python) | Random Forest](https://www.youtube.com/watch?v=oKgPU8CDON4),
+  a video by [Karina Data Scientist](https://www.youtube.com/@karinadatascientist).
+- [fraud detection.ipynb](https://github.com/roh2020/Machine-learning-projects/blob/master/fraud%20detection.ipynb),
+  a notebook by [roh2020](https://github.com/roh2020) that explores the same Kaggle dataset.
