@@ -5,6 +5,15 @@ trained on the public [Kaggle credit card fraud dataset](https://www.kaggle.com/
 
 ## Quick start
 
+Run everything (setup, training, scoring, SQL analysis) with one command:
+
+```bash
+./run.sh                              # uses data/creditcard.csv
+./run.sh data/sample_creditcard.csv   # or another CSV with the same columns
+```
+
+Or run each step yourself:
+
 ```bash
 # 1. Create a virtual environment and install dependencies
 python3 -m venv .venv
@@ -21,10 +30,17 @@ python -m src.train --compare
 
 # 4. Score transactions with the saved model
 python -m src.predict --input data/creditcard.csv --output reports/predictions.csv
+
+# 5. Fraud rates by hour and amount (see "SQL analysis" below)
+python -m src.sql_analysis --data data/creditcard.csv
+
+# 6. Build the results dashboard, then open reports/dashboard.html in a browser
+python -m src.dashboard
 ```
 
 Training prints metrics, saves the best model to `models/fraud_model.joblib`, and writes
-the results for each model to `reports/metrics.json`.
+the results for each model to `reports/metrics.json`. The dashboard charts those results
+and the SQL analysis in one self-contained HTML file that works offline.
 
 ## Project layout
 
@@ -40,6 +56,7 @@ the results for each model to `reports/metrics.json`.
 │   ├── train.py           # CLI: train, evaluate, save
 │   ├── predict.py         # CLI: score new transactions
 │   ├── sql_analysis.py    # CLI: load into SQLite, run sql/, write Tableau CSVs
+│   ├── dashboard.py       # CLI: chart all results into reports/dashboard.html
 │   └── make_sample_data.py# Synthetic data for trying the pipeline
 └── sql/                   # Fraud-rate queries (hour, amount, merchant)
 ```
@@ -138,3 +155,9 @@ It is not included in this repository; download it yourself (link at the top).
   a video by [Karina Data Scientist](https://www.youtube.com/@karinadatascientist).
 - [fraud detection.ipynb](https://github.com/roh2020/Machine-learning-projects/blob/master/fraud%20detection.ipynb),
   a notebook by [roh2020](https://github.com/roh2020) that explores the same Kaggle dataset.
+
+**Built with [Claude Code](https://claude.com/claude-code):**
+
+- The results dashboard: `src/dashboard.py`, which generates `reports/dashboard.html`.
+- The synthetic sample data generator: `src/make_sample_data.py`.
+- The one-command pipeline script: `run.sh`.
